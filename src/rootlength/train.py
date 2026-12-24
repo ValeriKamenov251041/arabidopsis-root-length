@@ -159,7 +159,7 @@ def main():
     for epoch in range(1, args.epochs + 1):
         start = time.time()
         loss_sum = 0.0
-        for _ in range(args.steps):
+        for step in range(1, args.steps + 1):
             images, packed = draw_patches(train, args.batch, args.patch, rng)
             x = images.to(device, non_blocking=True).float() / 255
             y = unpack(packed.to(device, non_blocking=True))
@@ -172,6 +172,8 @@ def main():
             optimizer.step()
             scheduler.step()
             loss_sum += loss.item()
+            if epoch == 1 and step == 50:
+                print(f"first 50 steps: {(time.time() - start) / 50:.2f} s per step on {device}", flush=True)
         f1 = validate(model, val, device)
         score = float(np.mean(list(f1.values())))
         row = {"epoch": epoch, "loss": round(loss_sum / args.steps, 5), **{f"val_{k}_f1": round(v, 4) for k, v in f1.items()},
