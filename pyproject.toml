@@ -1,0 +1,40 @@
+[project]
+name = "arabidopsis-root-length-pipeline"
+version = "0.1.0"
+description = "Primary root length of Arabidopsis seedlings on agar plates: plate crop, U-Net root segmentation and root tracing"
+readme = "README.md"
+authors = [
+    { name = "Valeri Kamenov", email = "229662160+ValeriKamenov251041@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "huggingface-hub>=2.8.0",
+    "matplotlib>=3.11.2",
+    "nibabel>=5.5.0",
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
+    "scikit-image>=0.26.0",
+    "scipy>=1.18.1",
+    "segmentation-models-pytorch>=0.6.0",
+    "torch>=2.16.0",
+]
+
+[project.scripts]
+rootlength-download = "rootlength.data:main"
+rootlength-train = "rootlength.train:main"
+rootlength-evaluate = "rootlength.evaluate:main"
+rootlength-demo = "rootlength.demo:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rootlength"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
