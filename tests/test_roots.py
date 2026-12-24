@@ -56,3 +56,25 @@ def test_no_root_near_the_start():
     roots = line(np.zeros((900, 400), bool), (500, 200), (800, 200))
     seedlings, _ = measure_seedlings(roots, disc(roots.shape, (100, 200)))
     assert seedlings[0]["start"] is None and seedlings[0]["length"] == 0
+
+
+def test_start_is_on_the_root_not_on_a_closer_speck():
+    roots = line(np.zeros((900, 400), bool), (110, 215), (700, 215))   # the root begins 15 px from the centre
+    roots = line(roots, (112, 192), (124, 194), width=3)                 # a loose piece, closer to the centre
+    seedlings, _ = measure_seedlings(roots, disc(roots.shape, (100, 200)))
+    assert seedlings[0]["length"] == pytest.approx(590, abs=8)
+
+
+def test_root_without_a_start_disc_is_still_found():
+    roots = line(np.zeros((900, 900), bool), (100, 200), (700, 200))
+    roots = line(roots, (120, 650), (500, 650))                          # the model drew no disc for this one
+    seedlings, _ = measure_seedlings(roots, disc(roots.shape, (100, 200)))
+    assert [round(s["length"], -1) for s in seedlings] == [600, 380]
+    assert seedlings[1].get("unclaimed")
+
+
+def test_cut_off_lateral_root_is_not_a_seedling():
+    roots = line(np.zeros((900, 600), bool), (100, 200), (700, 200))
+    roots = line(roots, (300, 230), (500, 320))                          # near the primary root, not joined
+    seedlings, _ = measure_seedlings(roots, disc(roots.shape, (100, 200)))
+    assert len(seedlings) == 1

@@ -118,9 +118,9 @@ def evaluate(model, samples, device, flip_tta=True):
 
 def plot_lengths(plant_rows, path, sources=("model", "model_all_roots")):
     """Found against true primary root length, one panel per tracing."""
-    import matplotlib
+    import os
 
-    matplotlib.use("Agg")
+    os.environ["MPLBACKEND"] = "Agg"  # files only; a notebook's inline backend in the environment would fail here
     import matplotlib.pyplot as plt
 
     titles = {"model": "Tracing the predicted main root", "model_all_roots": "Tracing all predicted roots",

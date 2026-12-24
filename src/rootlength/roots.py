@@ -3,7 +3,8 @@
 1. The root mask is thinned to a 1-px skeleton. Where the mask breaks a root in two, the pieces are joined
    (bridge_gaps, join_root_ends).
 2. The model marks where each primary root begins with a small disc. Each disc is a seedling, and its root
-   starts at the skeleton pixel closest to the disc's centre.
+   starts on the largest skeleton piece near the disc. A long piece high on the plate that no disc claims is a
+   seedling whose disc the model missed; its root starts at the piece's top.
 3. A multi-source Dijkstra from all starts assigns every skeleton pixel to the nearest seedling along the
    skeleton. The tip of a primary root is the pixel of its seedling that is farthest along the skeleton and not
    above the start; the primary root is the path from the start to that tip, and its length is the path length.
@@ -25,6 +26,8 @@ GAP_COST = 3             # ...at this many times the cost of the same distance a
 MIN_START_AREA = 100     # px: smaller start discs are specks (a whole disc of radius 24 px is about 1800 px)
 START_ZONE_END = 0.6     # fraction of the plate height: primary roots start above this
 START_REACH = 40         # px: a root starts at the skeleton pixel closest to its disc's centre, if this close
+ORPHAN_MIN_PX = 150      # skeleton px: a piece with no start this long becomes a seedling of its own...
+ORPHAN_CLEARANCE = 150   # ...if its top is at least this far to the side of every other start
 MIN_START_PIECE = 10     # skeleton px: smaller pieces cannot hold a root start
 
 
@@ -224,26 +227,55 @@ def find_seedlings(start_mask, min_area=MIN_START_AREA, zone_end=START_ZONE_END)
 
 
 def root_starts(skeleton, seedlings, reach=START_REACH, min_piece=MIN_START_PIECE):
-    """Where each seedling's root starts: the skeleton pixel closest to its start disc's centre.
+    """Where each seedling's root starts: on the largest skeleton piece near its disc, the pixel closest to the centre.
 
-    Only pieces of at least min_piece px count, so a speck is not a root. Returns one (row, col) per seedling,
-    or None when no root comes within reach px of the centre.
+    The largest piece, not simply the closest pixel: a small loose piece next to the root (a bit of hypocotyl or
+    a lateral root) can lie closer to the centre than the primary root itself. Pieces under min_piece px are
+    specks. Returns one (row, col) per seedling, or None when no piece comes within reach px of the centre.
     """
     _, labels, stats, _ = cv2.connectedComponentsWithStats(skeleton.astype(np.uint8), connectivity=8)
     rows, cols = np.nonzero(skeleton & (stats[labels, cv2.CC_STAT_AREA] >= min_piece))
+    piece = labels[rows, cols]
     starts, gaps = [], []
     for s in seedlings:
-        d = np.hypot(rows - s["centre"][0], cols - s["centre"][1]) if len(rows) else np.empty(0)
-        k = int(np.argmin(d)) if len(d) else -1
-        ok = k >= 0 and d[k] <= reach
-        starts.append((int(rows[k]), int(cols[k])) if ok else None)
-        gaps.append(d[k] if ok else np.inf)
+        d = np.hypot(rows - s["centre"][0], cols - s["centre"][1])
+        near = d <= reach
+        if not near.any():
+            starts.append(None)
+            gaps.append(np.inf)
+            continue
+        best = max(np.unique(piece[near]), key=lambda i: stats[i, cv2.CC_STAT_AREA])
+        k = int(np.argmin(np.where(near & (piece == best), d, np.inf)))
+        starts.append((int(rows[k]), int(cols[k])))
+        gaps.append(d[k])
     # Two discs can find the same pixel; it is the start of the nearer one.
     for i in range(len(starts)):
         for j in range(i + 1, len(starts)):
             if starts[i] is not None and starts[i] == starts[j]:
                 starts[j if gaps[j] > gaps[i] else i] = None
     return starts
+
+
+def unclaimed_root_tops(skeleton, starts, min_px=ORPHAN_MIN_PX, zone_end=START_ZONE_END, clearance=ORPHAN_CLEARANCE):
+    """Tops of long skeleton pieces that hold no start: seedlings whose start disc the model missed.
+
+    A piece counts if it has at least min_px pixels, its top lies above zone_end of the plate height (primary
+    roots start near the seeds) and at least `clearance` px to the side of every other start, so a lateral root
+    the mask has cut off from its primary root does not become a seedling.
+    """
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(skeleton.astype(np.uint8), connectivity=8)
+    taken = {labels[s] for s in starts if s is not None}
+    cols_taken = [s[1] for s in starts if s is not None]
+    tops = []
+    for i in np.argsort(stats[1:, cv2.CC_STAT_TOP]) + 1:
+        top = int(stats[i, cv2.CC_STAT_TOP])
+        if i in taken or stats[i, cv2.CC_STAT_AREA] < min_px or top > zone_end * skeleton.shape[0]:
+            continue
+        col = int(np.flatnonzero(labels[top] == i)[0])
+        if all(abs(col - c) >= clearance for c in cols_taken):
+            tops.append((top, col))
+            cols_taken.append(col)
+    return tops
 
 
 def trace_primary_roots(skeleton, starts):
@@ -275,6 +307,10 @@ def measure_seedlings(root_mask, start_mask):
     skeleton, _ = join_root_ends(skeleton)
     seedlings = find_seedlings(start_mask)
     starts = root_starts(skeleton, seedlings)
+    extra = unclaimed_root_tops(skeleton, starts)
+    seedlings += [{"centre": top, "unclaimed": True} for top in extra]
+    starts += extra
     for s, root in zip(seedlings, trace_primary_roots(skeleton, starts)):
         s.update(root)
+    seedlings.sort(key=lambda s: (s["start"] or s["centre"])[1])
     return seedlings, skeleton
