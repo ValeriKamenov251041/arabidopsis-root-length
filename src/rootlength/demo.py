@@ -51,7 +51,7 @@ def draw(plate, masks, seedlings, width=1400):
 def run(image_path, model, device, out_dir, flip_tta=True):
     image = read_image(image_path)
     box, plate, masks = segment_plate(model, image, device, flip_tta=flip_tta)
-    seedlings, _ = measure_seedlings(masks["root"], masks["start"], masks["main_root"])
+    seedlings, _ = measure_seedlings(masks["root"], masks["start"])
     x0, y0 = box[0], box[1]
     rows = []
     for k, s in enumerate(seedlings, 1):
