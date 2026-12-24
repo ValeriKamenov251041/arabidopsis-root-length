@@ -278,11 +278,17 @@ def unclaimed_root_tops(skeleton, starts, min_px=ORPHAN_MIN_PX, zone_end=START_Z
     return tops
 
 
-def trace_primary_roots(skeleton, starts):
-    """Primary root per start: length (px), start, tip and the path (array of (row, col)) from start to tip."""
+def trace_primary_roots(skeleton, starts, main_mask=None):
+    """Primary root per start: length (px), start, tip and the path (array of (row, col)) from start to tip.
+
+    The tip is the seedling's skeleton pixel farthest along the skeleton, not above the start. With main_mask
+    (the predicted main root, slightly grown) only pixels on it can be the tip, so a lateral root that grows
+    longer than the primary root is not taken for it, while the path may still cross gaps in that mask.
+    """
     graph, coords = pixel_graph(skeleton)
     graph = add_gap_edges(graph, coords)
     dist, plant, pred = race(graph, coords, starts)
+    on_main = None if main_mask is None else main_mask[coords[:, 0], coords[:, 1]]
     results = []
     for k, start in enumerate(starts):
         mine = np.flatnonzero(plant == k)
@@ -291,6 +297,8 @@ def trace_primary_roots(skeleton, starts):
             continue
         lower = mine[coords[mine, 0] >= start[0]]  # roots grow down: the tip is not above the start
         mine = lower if len(lower) else mine
+        if on_main is not None and on_main[mine].any():
+            mine = mine[on_main[mine]]
         tip = mine[np.argmax(dist[mine])]
         path, node = [], tip
         while node >= 0:
@@ -301,8 +309,17 @@ def trace_primary_roots(skeleton, starts):
     return results
 
 
-def measure_seedlings(root_mask, start_mask):
-    """Steps 1-3 on the masks of one plate: a list with one dict per seedling (its primary root), and the skeleton."""
+MAIN_TIP_GROW = 3   # px: the main-root mask is grown this much before it decides which pixels can be a tip
+
+
+def measure_seedlings(root_mask, start_mask, main_mask=None):
+    """Steps 1-3 on the masks of one plate: a list with one dict per seedling (its primary root), and the skeleton.
+
+    The roots are traced on root_mask. With main_mask, a primary root can only end on the main root.
+    """
+    if main_mask is not None:
+        size = 2 * MAIN_TIP_GROW + 1
+        main_mask = cv2.dilate(main_mask.astype(np.uint8), np.ones((size, size), np.uint8)).astype(bool)
     skeleton, _ = bridge_gaps(skeleton_of(root_mask))
     skeleton, _ = join_root_ends(skeleton)
     seedlings = find_seedlings(start_mask)
@@ -310,7 +327,7 @@ def measure_seedlings(root_mask, start_mask):
     extra = unclaimed_root_tops(skeleton, starts)
     seedlings += [{"centre": top, "unclaimed": True} for top in extra]
     starts += extra
-    for s, root in zip(seedlings, trace_primary_roots(skeleton, starts)):
+    for s, root in zip(seedlings, trace_primary_roots(skeleton, starts, main_mask)):
         s.update(root)
     seedlings.sort(key=lambda s: (s["start"] or s["centre"])[1])
     return seedlings, skeleton

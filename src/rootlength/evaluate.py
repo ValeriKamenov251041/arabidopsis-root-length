@@ -3,11 +3,13 @@
 The true length of a primary root is measured on the expert's main-root label (class 1) with the same skeleton
 and path code, from its top to its farthest point. Found roots are matched to true roots by where they start.
 
-Three tracings are compared on every plate:
-- model: the pipeline, tracing the predicted main-root mask from the predicted start discs;
-- model_all_roots: the same, but tracing the predicted mask of all roots (main and lateral);
-- labels_all_roots: tracing the expert's mask of all roots from the true start discs. This shows what the
-  tracing rule alone gets wrong when it cannot tell a main root from a lateral one.
+Four tracings are compared on every plate:
+- model: the pipeline. It traces the predicted mask of all roots from the predicted start discs, and a primary
+  root may only end on the predicted main root;
+- model_main_root_only: tracing only the predicted main-root mask;
+- model_all_roots: tracing all predicted roots, with no main-root rule (the tip is simply the farthest point);
+- labels_all_roots: the same rule on the expert's mask of all roots, from the true start discs. This shows what
+  the tracing rule alone gets wrong when it cannot tell a main root from a lateral one.
 
     uv run rootlength-evaluate --split test
 """
@@ -96,11 +98,12 @@ def evaluate(model, samples, device, flip_tta=True):
         row["root_px_outside_crop"] = int(np.isin(labels, data.ROOT_CLASSES).sum() - targets["root"].sum())
         image_rows.append(row)
         true = true_primary_roots(plate_labels)
-        tracings = {"model": (masks["main_root"], masks["start"]),
-                    "model_all_roots": (masks["root"], masks["start"]),
-                    "labels_all_roots": (targets["root"], targets["start"])}
-        for source, (roots, starts) in tracings.items():
-            found, _ = measure_seedlings(roots, starts)
+        tracings = {"model": (masks["root"], masks["start"], masks["main_root"]),
+                    "model_main_root_only": (masks["main_root"], masks["start"], None),
+                    "model_all_roots": (masks["root"], masks["start"], None),
+                    "labels_all_roots": (targets["root"], targets["start"], None)}
+        for source, (roots, starts, main) in tracings.items():
+            found, _ = measure_seedlings(roots, starts, main)
             rows, extra = compare(found, true)
             done = totals.setdefault(source, ([], [0]))
             done[0].extend(rows)
@@ -123,8 +126,8 @@ def plot_lengths(plant_rows, path, sources=("model", "model_all_roots")):
     os.environ["MPLBACKEND"] = "Agg"  # files only; a notebook's inline backend in the environment would fail here
     import matplotlib.pyplot as plt
 
-    titles = {"model": "Tracing the predicted main root", "model_all_roots": "Tracing all predicted roots",
-              "labels_all_roots": "Tracing all labelled roots"}
+    titles = {"model": "Pipeline (tip on the main root)", "model_main_root_only": "Main-root mask only",
+              "model_all_roots": "All roots, farthest point", "labels_all_roots": "Labelled roots, farthest point"}
     fig, axes = plt.subplots(1, len(sources), figsize=(5.2 * len(sources), 5), sharex=True, sharey=True)
     top = max(max(r["true"], r["found"]) for r in plant_rows) * 1.05
     for ax, source in zip(np.atleast_1d(axes), sources):

@@ -78,3 +78,13 @@ def test_cut_off_lateral_root_is_not_a_seedling():
     roots = line(roots, (300, 230), (500, 320))                          # near the primary root, not joined
     seedlings, _ = measure_seedlings(roots, disc(roots.shape, (100, 200)))
     assert len(seedlings) == 1
+
+
+def test_tip_on_the_main_root_when_a_lateral_is_longer():
+    roots = line(np.zeros((900, 900), bool), (100, 300), (500, 300))     # primary root, 400 px
+    roots = line(roots, (200, 300), (750, 700))                          # a lateral root, longer than the primary
+    main = line(np.zeros(roots.shape, bool), (100, 300), (500, 300))
+    farthest, _ = measure_seedlings(roots, disc(roots.shape, (100, 300)))
+    on_main, _ = measure_seedlings(roots, disc(roots.shape, (100, 300)), main)
+    assert farthest[0]["length"] > 700
+    assert on_main[0]["length"] == pytest.approx(400, abs=8)
