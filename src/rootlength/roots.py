@@ -28,6 +28,8 @@ START_ZONE_END = 0.6     # fraction of the plate height: primary roots start abo
 START_REACH = 40         # px: a root starts at the skeleton pixel closest to its disc's centre, if this close
 ORPHAN_MIN_PX = 150      # skeleton px: a piece with no start this long becomes a seedling of its own...
 ORPHAN_CLEARANCE = 150   # ...if its top is at least this far to the side of every other start
+MAIN_TIP_GROW = 3        # px: the main-root mask is grown this much before it is used to choose the tip
+OFF_MAIN_PX = 150        # px: at most this much of the path from the start to a tip may run off the main root
 MIN_START_PIECE = 10     # skeleton px: smaller pieces cannot hold a root start
 
 
@@ -278,17 +280,24 @@ def unclaimed_root_tops(skeleton, starts, min_px=ORPHAN_MIN_PX, zone_end=START_Z
     return tops
 
 
-def trace_primary_roots(skeleton, starts, main_mask=None):
+def trace_primary_roots(skeleton, starts, main_mask=None, off_main_px=None):
     """Primary root per start: length (px), start, tip and the path (array of (row, col)) from start to tip.
 
     The tip is the seedling's skeleton pixel farthest along the skeleton, not above the start. With main_mask
-    (the predicted main root, slightly grown) only pixels on it can be the tip, so a lateral root that grows
-    longer than the primary root is not taken for it, while the path may still cross gaps in that mask.
+    (the predicted main root, slightly grown), a pixel can only be the tip if at most off_main_px of the path to
+    it runs off the main root. A lateral root that grows longer than the primary root is then not taken for it,
+    while short gaps in the main-root mask, or a mask that stops a little before the real tip, do no harm.
     """
+    off_main_px = OFF_MAIN_PX if off_main_px is None else off_main_px
     graph, coords = pixel_graph(skeleton)
     graph = add_gap_edges(graph, coords)
     dist, plant, pred = race(graph, coords, starts)
-    on_main = None if main_mask is None else main_mask[coords[:, 0], coords[:, 1]]
+    off_main = None
+    if main_mask is not None and len(coords):
+        step = np.zeros(len(coords))
+        has = pred >= 0
+        step[has] = np.hypot(*(coords[has] - coords[pred[has]]).T)
+        off_main = _sum_to_start(step * ~main_mask[coords[:, 0], coords[:, 1]], pred)
     results = []
     for k, start in enumerate(starts):
         mine = np.flatnonzero(plant == k)
@@ -297,8 +306,8 @@ def trace_primary_roots(skeleton, starts, main_mask=None):
             continue
         lower = mine[coords[mine, 0] >= start[0]]  # roots grow down: the tip is not above the start
         mine = lower if len(lower) else mine
-        if on_main is not None and on_main[mine].any():
-            mine = mine[on_main[mine]]
+        if off_main is not None and (off_main[mine] <= off_main_px).any():
+            mine = mine[off_main[mine] <= off_main_px]
         tip = mine[np.argmax(dist[mine])]
         path, node = [], tip
         while node >= 0:
@@ -307,9 +316,6 @@ def trace_primary_roots(skeleton, starts, main_mask=None):
         results.append({"length": float(dist[tip]), "start": start, "tip": tuple(int(v) for v in coords[tip]),
                         "path": coords[path[::-1]]})
     return results
-
-
-MAIN_TIP_GROW = 3   # px: the main-root mask is grown this much before it decides which pixels can be a tip
 
 
 def measure_seedlings(root_mask, start_mask, main_mask=None):
