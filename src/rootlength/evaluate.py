@@ -116,6 +116,35 @@ def evaluate(model, samples, device, flip_tta=True):
     return summary, image_rows, plant_rows
 
 
+def plot_lengths(plant_rows, path, sources=("model", "model_all_roots")):
+    """Found against true primary root length, one panel per tracing."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    titles = {"model": "Tracing the predicted main root", "model_all_roots": "Tracing all predicted roots",
+              "labels_all_roots": "Tracing all labelled roots"}
+    fig, axes = plt.subplots(1, len(sources), figsize=(5.2 * len(sources), 5), sharex=True, sharey=True)
+    top = max(max(r["true"], r["found"]) for r in plant_rows) * 1.05
+    for ax, source in zip(np.atleast_1d(axes), sources):
+        rows = [r for r in plant_rows if r["source"] == source]
+        t = np.array([r["true"] for r in rows])
+        f = np.array([r["found"] for r in rows])
+        within = np.abs(f - t) <= 0.1 * t
+        ax.plot([0, top], [0, top], color="0.6", lw=1)
+        ax.fill_between([0, top], [0, 0.9 * top], [0, 1.1 * top], color="0.9", lw=0)
+        ax.scatter(t[within], f[within], s=14, color="#2a6fb0", label=f"within 10% ({within.mean():.0%})")
+        ax.scatter(t[~within], f[~within], s=14, color="#c0392b", label="off by more than 10%")
+        ax.set(title=titles[source], xlabel="true primary root length (px)", xlim=(0, top), ylim=(0, top))
+        ax.set_aspect("equal")
+        ax.legend(loc="upper left", frameon=False)
+    np.atleast_1d(axes)[0].set_ylabel("measured length (px)")
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
 def write_csv(path, rows):
     with open(path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -139,6 +168,7 @@ def main():
     write_csv(args.out / f"{args.split}_images.csv", image_rows)
     write_csv(args.out / f"{args.split}_plants.csv", plant_rows)
     (args.out / f"{args.split}_summary.json").write_text(json.dumps(summary, indent=2))
+    plot_lengths(plant_rows, args.out / f"{args.split}_lengths.png")
     print(json.dumps(summary, indent=2))
 
 
