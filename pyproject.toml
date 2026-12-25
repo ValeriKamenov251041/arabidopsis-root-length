@@ -1,5 +1,5 @@
 [project]
-name = "arabidopsis-root-length-pipeline"
+name = "arabidopsis-root-length"
 version = "0.1.0"
 description = "Primary root length of Arabidopsis seedlings on agar plates: plate crop, U-Net root segmentation and root tracing"
 readme = "README.md"

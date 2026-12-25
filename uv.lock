@@ -16,7 +16,7 @@ wheels = [
 ]
 
 [[package]]
-name = "arabidopsis-root-length-pipeline"
+name = "arabidopsis-root-length"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
