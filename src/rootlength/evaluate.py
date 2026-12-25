@@ -141,7 +141,7 @@ def plot_lengths(plant_rows, path, sources=("model", "labels_all_roots")):
         within = np.abs(f - t) <= 0.1 * t
         ax.plot([0, top], [0, top], color="0.6", lw=1)
         ax.fill_between([0, top], [0, 0.9 * top], [0, 1.1 * top], color="0.9", lw=0)
-        ax.scatter(t[within], f[within], s=14, color="#2a6fb0", label=f"within 10% ({within.mean():.0%})")
+        ax.scatter(t[within], f[within], s=14, color="#2a6fb0", label=f"within 10% ({within.mean():.1%})")
         ax.scatter(t[~within], f[~within], s=14, color="#c0392b", label="off by more than 10%")
         ax.set(title=titles[source], xlabel="true primary root length (px)", xlim=(0, top), ylim=(0, top))
         ax.set_aspect("equal")
